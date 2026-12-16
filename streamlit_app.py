@@ -79,10 +79,6 @@ try:
     # Remove accidental spaces from column headings
     df.columns = df.columns.astype(str).str.strip()
 
-    # TEMPORARY DIAGNOSTIC
-    st.write("Columns received from Google Sheets:")
-    st.write([repr(col) for col in df.columns])
-
 except Exception as e:
     st.error(f"Inventory API Error: {e}")
     st.stop()
