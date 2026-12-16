@@ -12,7 +12,10 @@ st.set_page_config(
 API_URL = "https://script.google.com/macros/s/AKfycbw8xZTvEmAz51gcYaNLBHqrKyglf6yu-Giswzm99_FNQ-Q7r257wrIWYGfgZ4WNR3obdA/exec"
 
 
+# =========================================
 # LOAD INVENTORY
+# =========================================
+
 @st.cache_data(ttl=30)
 def load_inventory():
 
@@ -27,7 +30,10 @@ def load_inventory():
     return pd.DataFrame(result["data"])
 
 
+# =========================================
 # LOAD WITHDRAWAL HISTORY
+# =========================================
+
 def load_history():
 
     response = requests.get(
@@ -46,7 +52,10 @@ def load_history():
     return pd.DataFrame(result["data"])
 
 
+# =========================================
 # SIDEBAR
+# =========================================
+
 st.sidebar.title("⚡ NKSTPP SWITCHYARD STORE")
 
 menu = st.sidebar.radio(
@@ -60,21 +69,29 @@ menu = st.sidebar.radio(
 )
 
 
+# =========================================
 # LOAD INVENTORY
+# =========================================
+
 try:
+
     df = load_inventory()
 
 except Exception as e:
+
     st.error(f"Inventory API Error: {e}")
     st.stop()
 
 
-# SUCCESS MESSAGE
 if "withdrawal_success" in st.session_state:
+
     st.success(st.session_state.pop("withdrawal_success"))
 
 
+# =========================================
 # DASHBOARD
+# =========================================
+
 if menu == "Dashboard":
 
     st.title("NKSTPP Switchyard Store Management")
@@ -100,7 +117,10 @@ if menu == "Dashboard":
     )
 
 
+# =========================================
 # MATERIAL INVENTORY
+# =========================================
+
 elif menu == "Material Inventory":
 
     st.title("Material Inventory")
@@ -127,6 +147,7 @@ elif menu == "Material Inventory":
         filtered_df = df[mask]
 
     else:
+
         filtered_df = df
 
     st.metric("Matching Records", len(filtered_df))
@@ -138,19 +159,23 @@ elif menu == "Material Inventory":
     )
 
     if st.button("Refresh Inventory"):
+
         load_inventory.clear()
         st.rerun()
 
 
+# =========================================
 # MATERIAL WITHDRAWAL
+# =========================================
+
 elif menu == "Material Withdrawal":
 
     st.title("Material Withdrawal")
 
-    st.caption("Select material and enter withdrawal details.")
+    st.caption("Select material by description.")
 
     required_columns = [
-        "Material/Serial Code",
+        "S. No.",
         "Material Name",
         "Quantity"
     ]
@@ -162,39 +187,51 @@ elif menu == "Material Withdrawal":
     else:
 
         materials = df[
-            df["Material/Serial Code"].astype(str).str.strip() != ""
+            df["Material Name"].astype(str).str.strip() != ""
         ].copy()
 
-        materials["Material/Serial Code"] = (
-            materials["Material/Serial Code"].astype(str).str.strip()
+        materials["S. No."] = (
+            materials["S. No."].astype(str).str.strip()
         )
 
-        materials = materials.drop_duplicates(
-            subset=["Material/Serial Code"]
-        )
+        materials = materials[
+            materials["S. No."] != ""
+        ].copy()
 
-        material_codes = materials[
-            "Material/Serial Code"
-        ].tolist()
-
-        if not material_codes:
+        if materials.empty:
 
             st.warning("No materials available.")
 
         else:
 
-            selected_code = st.selectbox(
-                "Select Material",
-                material_codes,
-                format_func=lambda code: (
-                    f"{code} | "
-                    f"{materials.loc[materials['Material/Serial Code'] == code, 'Material Name'].iloc[0]}"
-                )
+            materials["Selection"] = materials.apply(
+                lambda row: (
+                    f"{row['Material Name']} "
+                    f"(S. No. {row['S. No.']})"
+                ),
+                axis=1
+            )
+
+            selected_option = st.selectbox(
+                "Select Material Description",
+                materials["Selection"].tolist()
             )
 
             selected_material = materials[
-                materials["Material/Serial Code"] == selected_code
+                materials["Selection"] == selected_option
             ].iloc[0]
+
+            serial_no = selected_material["S. No."]
+
+            material_name = str(
+                selected_material["Material Name"]
+            )
+
+            material_code = (
+                str(selected_material["Material/Serial Code"])
+                if "Material/Serial Code" in materials.columns
+                else ""
+            )
 
             available_stock = pd.to_numeric(
                 selected_material["Quantity"],
@@ -203,27 +240,26 @@ elif menu == "Material Withdrawal":
 
             st.divider()
 
-            col1, col2 = st.columns(2)
-
-            col1.text_input(
-                "Material / Serial Code",
-                value=selected_code,
+            st.text_input(
+                "Material Description",
+                value=material_name,
                 disabled=True
             )
 
-            col2.text_input(
-                "Material Name",
-                value=str(selected_material["Material Name"]),
+            st.text_input(
+                "Material Code",
+                value=material_code if material_code.strip() else "Not Available",
                 disabled=True
             )
 
             if pd.isna(available_stock) or available_stock < 0:
 
-                st.error("Invalid available stock.")
+                st.error("Invalid stock quantity.")
 
             elif available_stock == 0:
 
-                st.warning("This material is currently out of stock.")
+                st.metric("Available Stock", 0)
+                st.warning("This material is out of stock.")
 
             else:
 
@@ -259,9 +295,7 @@ elif menu == "Material Withdrawal":
 
                     if not withdrawn_by.strip():
 
-                        st.error(
-                            "Please enter the name of the person receiving the material."
-                        )
+                        st.error("Please enter recipient name.")
 
                     elif withdraw_qty <= 0 or withdraw_qty > available_stock:
 
@@ -272,7 +306,7 @@ elif menu == "Material Withdrawal":
                         try:
 
                             payload = {
-                                "materialCode": selected_code,
+                                "serialNo": serial_no,
                                 "quantity": withdraw_qty,
                                 "withdrawnBy": withdrawn_by.strip(),
                                 "purpose": purpose.strip()
@@ -297,7 +331,7 @@ elif menu == "Material Withdrawal":
                                     f"Material: {result['materialName']} | "
                                     f"Recipient: {withdrawn_by.strip()} | "
                                     f"Withdrawn: {result['withdrawnQuantity']} | "
-                                    f"Remaining stock: {result['remainingStock']}"
+                                    f"Remaining Stock: {result['remainingStock']}"
                                 )
 
                                 st.rerun()
@@ -313,7 +347,10 @@ elif menu == "Material Withdrawal":
                             st.error(f"Withdrawal API Error: {e}")
 
 
+# =========================================
 # WITHDRAWAL HISTORY
+# =========================================
+
 elif menu == "Withdrawal History":
 
     st.title("Withdrawal History")
