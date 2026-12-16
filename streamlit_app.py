@@ -32,8 +32,8 @@ st.sidebar.title("⚡ NKSTPP SWITCHYARD STORE")
 menu = st.sidebar.radio(
     "Navigation",
     [
-        "Dashboard",
         "Material Inventory",
+        "Dashboard",
         "Material Withdrawal",
         "Withdrawal History"
     ]
