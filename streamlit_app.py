@@ -147,7 +147,7 @@ elif menu == "Material Withdrawal":
 
     st.title("Material Withdrawal")
 
-    st.caption("Select material and enter withdrawal quantity.")
+    st.caption("Select material and enter withdrawal details.")
 
     required_columns = [
         "Material/Serial Code",
@@ -239,6 +239,11 @@ elif menu == "Material Withdrawal":
                         step=1.0
                     )
 
+                    withdrawn_by = st.text_input(
+                        "Withdrawn By (Person Receiving Material)",
+                        placeholder="Enter person's full name"
+                    )
+
                     purpose = st.text_area(
                         "Purpose (Optional)",
                         placeholder="Enter withdrawal purpose"
@@ -252,7 +257,13 @@ elif menu == "Material Withdrawal":
 
                 if submitted:
 
-                    if withdraw_qty <= 0 or withdraw_qty > available_stock:
+                    if not withdrawn_by.strip():
+
+                        st.error(
+                            "Please enter the name of the person receiving the material."
+                        )
+
+                    elif withdraw_qty <= 0 or withdraw_qty > available_stock:
 
                         st.error("Invalid withdrawal quantity.")
 
@@ -263,7 +274,8 @@ elif menu == "Material Withdrawal":
                             payload = {
                                 "materialCode": selected_code,
                                 "quantity": withdraw_qty,
-                                "purpose": purpose
+                                "withdrawnBy": withdrawn_by.strip(),
+                                "purpose": purpose.strip()
                             }
 
                             response = requests.post(
@@ -283,6 +295,7 @@ elif menu == "Material Withdrawal":
                                 st.session_state["withdrawal_success"] = (
                                     f"Withdrawal successful! "
                                     f"Material: {result['materialName']} | "
+                                    f"Recipient: {withdrawn_by.strip()} | "
                                     f"Withdrawn: {result['withdrawnQuantity']} | "
                                     f"Remaining stock: {result['remainingStock']}"
                                 )
